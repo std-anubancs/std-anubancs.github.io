@@ -59,10 +59,13 @@ async function open_(id){
   const primary=s.grade.startsWith('ป.');
   const groups=[...new Set(behaviors.map(b=>b.level))].map(l=>`<optgroup label="${l}">`+behaviors.filter(b=>b.level===l).map(b=>`<option value="${b.id}">${esc(b.title)} (${b.points>0?'+':''}${b.points})</option>`).join('')+'</optgroup>').join('');
   $('dlg').innerHTML=`<h2>${esc(s.name)}</h2><p>ชั้น ${esc(s.grade)}/${s.room} รหัส ${esc(s.code)}<br>คะแนนคงเหลือ <b>${score(s)}</b> ความดี <b>+${s.merit}</b> ${award(s)}<br><span class="flag">${status(s)}</span>${score(s)<50?'<br>ขอใบรับรองความประพฤติไม่ได้':''}<br>ผู้ปกครอง ${esc(s.guardian)} <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>
-  ${primary?`<div class="noprint"><select id="b"><option value="">ว่ากล่าวตักเตือน (ไม่ตัดคะแนน)</option>${groups}</select><input id="hr" type="number" min="1" max="12" value="1" aria-label="จำนวนชั่วโมง (ใช้กับบำเพ็ญประโยชน์)" title="จำนวนชั่วโมง"><textarea id="note" placeholder="รายละเอียดเหตุการณ์ / ข้อเท็จจริง"></textarea><button class="go" id="save">บันทึก</button></div>`:'<p>ระบบคะแนนใช้กับชั้น ป.1-ป.6</p>'}
+  ${primary?`<div class="noprint"><select id="b"><option value="">ว่ากล่าวตักเตือน (ไม่ตัดคะแนน)</option>${groups}</select><label id="hrbox" hidden>จำนวนชั่วโมง<input id="hr" type="number" min="1" max="12" value="1"></label><label>คะแนน<input id="pts" value="0" readonly></label><textarea id="note" placeholder="รายละเอียดเหตุการณ์ / ข้อเท็จจริง"></textarea><button class="go" id="save">บันทึก</button></div>`:'<p>ระบบคะแนนใช้กับชั้น ป.1-ป.6</p>'}
   <h3>ประวัติ</h3>${h.data.map(r=>`<p>${new Date(r.created_at).toLocaleDateString('th-TH')} ${esc(r.title)} <b>${r.points>0?'+':''}${r.points}</b> (ปี ${r.year})<small>${esc(r.note)} ผู้บันทึก: ${esc(r.staff?.full_name)}</small>${me.role==='admin'?`<button class="noprint" data-del="${r.id}">ลบ</button>`:''}</p>`).join('')||'<p>ยังไม่มีบันทึก</p>'}
   <div class="noprint bar"><button onclick="print()">พิมพ์แจ้งผู้ปกครอง</button><button onclick="dlg.close()">ปิด</button></div>`;
   if(!$('dlg').open)$('dlg').showModal();
+  if(primary){const fill=()=>{const x=behaviors.find(b=>b.id==$('b').value),perHour=!!x&&x.title.includes('บำเพ็ญ');
+    $('hrbox').hidden=!perHour;const p=x?x.points*(perHour?Math.min(12,Math.max(1,parseInt($('hr').value)||1)):1):0;$('pts').value=(p>0?'+':'')+p};
+    $('b').onchange=$('hr').oninput=fill;fill()}
   if(primary)$('save').onclick=async e=>{e.target.disabled=true;
     const r=await db.from('records').insert({student_id:s.id,behavior_id:$('b').value||null,hours:+$('hr').value||1,note:$('note').value});
     if(r.error){e.target.disabled=false;fail(r.error)}await load();open_(id)};
