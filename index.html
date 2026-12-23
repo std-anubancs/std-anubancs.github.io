@@ -24,7 +24,7 @@ dialog{width:min(640px,96vw);border:0;border-radius:10px;padding:18px}dialog sel
 <header><b>คะแนนความประพฤติ โรงเรียนอนุบาลชุมแสง(วัดทับกฤชกลาง)</b><span id="who"></span><button id="pw" hidden>เปลี่ยนรหัสผ่าน</button><button id="out" hidden>ออกจากระบบ</button></header>
 <main>
 <form id="login"><input id="em" type="email" placeholder="อีเมล" required autocomplete="username"><input id="ps" type="password" placeholder="รหัสผ่าน" required autocomplete="current-password"><button class="go">เข้าสู่ระบบ</button></form>
-<div class="bar" id="menu" hidden><button data-page="app" class="go">รายชื่อนักเรียน</button><button data-page="dash">Dashboard ผู้บริหาร</button><button data-page="promo">เลื่อนชั้น / จบการศึกษา</button></div><section id="promo" hidden></section><section id="dash" hidden></section><section id="app" hidden><div class="bar"><input id="q" placeholder="ค้นหาชื่อหรือรหัสนักเรียน"><select id="view"><option value="all">ทั้งหมด</option><option value="watch">ต้องติดตาม (ถูกตัด 50 ขึ้นไป)</option><option value="good">ความดีสะสม 30 ขึ้นไป</option></select><button id="csv">ดาวน์โหลด CSV</button></div><nav id="tabs" aria-label="ชั้น/ห้อง"></nav><p id="count"></p><div id="list"></div></section>
+<div class="bar" id="menu" hidden><button data-page="app" class="go">รายชื่อนักเรียน</button><button data-page="dash">Dashboard ผู้บริหาร</button><button data-page="promo">เลื่อนชั้น / จบการศึกษา</button><button data-page="imp">นำเข้านักเรียน</button></div><section id="promo" hidden></section><section id="imp" hidden></section><section id="dash" hidden></section><section id="app" hidden><div class="bar"><input id="q" placeholder="ค้นหาชื่อหรือรหัสนักเรียน"><select id="view"><option value="all">ทั้งหมด</option><option value="watch">ต้องติดตาม (ถูกตัด 50 ขึ้นไป)</option><option value="good">ความดีสะสม 30 ขึ้นไป</option></select><button id="csv">ดาวน์โหลด CSV</button></div><nav id="tabs" aria-label="ชั้น/ห้อง"></nav><p id="count"></p><div id="list"></div></section>
 </main><dialog id="dlg"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -108,6 +108,46 @@ async function promoPage(){
     if(confirm(`สิ้นปีการศึกษา ${$('py').value}: เลื่อน/จบ ${students.length-rep.length} คน ซ้ำชั้น ${rep.length} คน ยืนยัน?`))call(e.target,'promote',{p_year:+$('py').value,p_repeat:rep},n=>`ดำเนินการแล้ว ${n} คน`)};
   if(h.data.length)$('undo').onclick=e=>{if(confirm('คืนชั้นเรียนเป็นก่อนการเลื่อนชั้นครั้งล่าสุด?'))call(e.target,'undo_promotion',{},()=>'ยกเลิกแล้ว')};
 }
+const GRADES=['อ.1','อ.2','อ.3','ป.1','ป.2','ป.3','ป.4','ป.5','ป.6'];
+const HEAD=['รหัสนักเรียน','ชั้น','ห้อง','คำนำหน้าชื่อ','ชื่อ','นามสกุล','คำนำหน้าชื่อผู้ปกครอง','ชื่อผู้ปกครอง','นามสกุลผู้ปกครอง','หมายเลขโทรศัพท์ของผู้ปกครอง'];
+const PREFIX=['เด็กชาย','เด็กหญิง','นาย','นางสาว'];
+// อ่านเฉพาะคอลัมน์ที่ใช้ ข้อมูลอื่นในไฟล์ไม่ถูกส่งออกจากเครื่อง
+function parseRows(table){
+  const i=table.findIndex(r=>r.some(c=>String(c).trim()==='รหัสนักเรียน'));if(i<0)throw new Error('ไม่พบหัวคอลัมน์ รหัสนักเรียน');
+  const head=table[i].map(c=>String(c).trim()),miss=HEAD.slice(0,6).filter(k=>!head.includes(k));if(miss.length)throw new Error('ไม่พบคอลัมน์: '+miss.join(', '));
+  const ok=[],bad=[],seen=new Set();
+  table.slice(i+1).forEach((r,n)=>{if(!r.some(c=>String(c??'').trim()))return;
+    const g=k=>head.includes(k)?String(r[head.indexOf(k)]??'').trim():'';
+    const phone=g(HEAD[9]),x={code:g('รหัสนักเรียน'),name:(g('คำนำหน้าชื่อ')+g('ชื่อ')+' '+g('นามสกุล')).trim(),
+      grade:g('ชั้น').replace(/\s/g,'').replace(/^(อนุบาล(ปีที่)?|อ\.?)(?=\d)/,'อ.').replace(/^(ประถมศึกษาปีที่|ป\.?)(?=\d)/,'ป.'),room:Number(g('ห้อง')),
+      guardian:(g(HEAD[6])+g(HEAD[7])+' '+g(HEAD[8])).trim(),phone:phone==='-'?'':phone};
+    const why=!x.code?'ไม่มีรหัส':!g('ชื่อ')?'ไม่มีชื่อ':!PREFIX.includes(g('คำนำหน้าชื่อ'))?'คำนำหน้าต้องเป็น '+PREFIX.join('/'):!GRADES.includes(x.grade)?'ชั้นไม่ถูกต้อง':!(Number.isInteger(x.room)&&x.room>=1&&x.room<=20)?'ห้องไม่ถูกต้อง':seen.has(x.code)?'รหัสซ้ำในไฟล์':'';
+    seen.add(x.code);why?bad.push(`แถว ${i+n+2}: ${why}`):ok.push(x)});
+  return {ok,bad};
+}
+const loadXlsx=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(new Error('โหลดตัวอ่าน Excel ไม่สำเร็จ ตรวจอินเทอร์เน็ต'));document.head.append(s)});
+async function sendRows(rows,update){
+  const r=await db.rpc('import_students',{p_rows:rows,p_update:update});if(r.error){alert(r.error.message);return}
+  alert(`บันทึก ${r.data} คน`+(rows.length>r.data?` ข้าม ${rows.length-r.data} คน (รหัสมีอยู่แล้วหรือจบการศึกษา)`:''));tab=undefined;await load();return true;
+}
+function importPage(){
+  const opt=l=>l.map(x=>`<option>${x}</option>`).join('');
+  $('imp').innerHTML=`<section class="box"><h3>นำเข้าทั้งชั้น/ห้องจากไฟล์</h3><p>ใช้ไฟล์ .xlsx หรือ .csv รูปแบบเดียวกับรายชื่อนักเรียนจากระบบ หรือใช้แบบฟอร์ม ถ้าจะรับ อ.1 รุ่นใหม่ ให้นำเข้าหลังเลื่อนชั้นแล้ว</p><div class="bar"><button id="tpl">ดาวน์โหลดแบบฟอร์ม</button><input type="file" id="file" accept=".xlsx,.xls,.csv"></div><div id="prev"></div></section>
+  <form class="box" id="one"><h3>เพิ่มนักเรียนย้ายเข้าทีละคน</h3><div class="bar"><input name="c0" placeholder="รหัสนักเรียน" required><select name="c1">${opt(GRADES)}</select><input name="c2" type="number" min="1" max="20" value="1" aria-label="ห้อง" required><select name="c3">${opt(PREFIX)}</select><input name="c4" placeholder="ชื่อ" required><input name="c5" placeholder="นามสกุล" required><input name="c7" placeholder="ชื่อ-สกุลผู้ปกครอง"><input name="c9" type="tel" placeholder="เบอร์ผู้ปกครอง"></div><button class="go">เพิ่มนักเรียน</button></form>`;
+  $('tpl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+HEAD.join(',')+'\n']));a.download='students_template.csv';a.click()};
+  $('one').onsubmit=async e=>{e.preventDefault();const f=e.target,v=HEAD.map((_,i)=>f.elements['c'+i]?.value||''),p=parseRows([HEAD,v]);
+    if(p.bad.length)return alert(p.bad.join('\n'));if(await sendRows(p.ok,false))f.reset()};
+  $('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+    try{await loadXlsx();
+      const wb=/\.csv$/i.test(file.name)?XLSX.read(await file.text(),{type:'string',raw:true}):XLSX.read(await file.arrayBuffer());
+      const {ok,bad}=parseRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''}));
+      const have=new Set(students.concat(grads).map(s=>s.code)),fresh=ok.filter(x=>!have.has(x.code)).length;
+      $('prev').innerHTML=`<p><b>ใหม่ ${fresh} คน รหัสมีอยู่แล้ว ${ok.length-fresh} คน แถวผิดพลาด ${bad.length}</b></p>${bad.length?`<p class="flag">${bad.slice(0,20).map(esc).join('<br>')}<br>แถวที่ผิดจะไม่ถูกนำเข้า</p>`:''}
+      <div style="overflow:auto;max-height:240px"><table><tr><th>รหัส</th><th>ชื่อ</th><th>ห้อง</th><th>สถานะ</th></tr>${ok.map(x=>`<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${x.grade}/${x.room}</td><td>${have.has(x.code)?'มีอยู่แล้ว':'ใหม่'}</td></tr>`).join('')}</table></div>
+      <p><label><input type="checkbox" id="upd"> อัปเดตชื่อ ชั้น ห้อง ผู้ปกครอง ของคนที่มีอยู่แล้ว</label></p><button class="go" id="send" ${ok.length?'':'disabled'}>นำเข้า</button>`;
+      $('send').onclick=async b=>{b.target.disabled=true;if(await sendRows(ok,$('upd').checked)){$('prev').innerHTML='';e.target.value=''}else b.target.disabled=false};
+    }catch(err){$('prev').innerHTML=`<p class="flag">${esc(err.message)}</p>`}};
+}
 async function start(){
   const {data:{session}}=await db.auth.getSession();if(!session)return;
   const m=await db.from('staff').select('*').eq('id',session.user.id).single();
@@ -121,7 +161,7 @@ $('out').onclick=async()=>{await db.auth.signOut();location.reload()};
 $('pw').onclick=async()=>{const p=prompt('รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)');if(p){if(p.length<8)return alert('สั้นเกินไป');fail((await db.auth.updateUser({password:p})).error);alert('เปลี่ยนรหัสผ่านแล้ว')}};
 $('q').oninput=$('view').onchange=render;
 $('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;$('q').value='';render()}};
-async function show(p){$('app').hidden=p!=='app';$('promo').hidden=p!=='promo';if(p==='promo')await promoPage();$('dash').hidden=p!=='dash';
+async function show(p){$('app').hidden=p!=='app';$('promo').hidden=p!=='promo';$('imp').hidden=p!=='imp';if(p==='imp')importPage();if(p==='promo')await promoPage();$('dash').hidden=p!=='dash';
   document.querySelectorAll('[data-page]').forEach(x=>x.className=x.dataset.page===p?'go':'');if(p==='dash')await dashboard()}
 $('menu').onclick=e=>{const b=e.target.closest('[data-page]');if(b)show(b.dataset.page)};
 $('promo').onclick=$('dash').onclick=$('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open_(b.dataset.id)};
