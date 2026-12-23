@@ -38,7 +38,8 @@ const status=s=>s.deducted>=100?'ตัดครบ 100: เสนอคณะ�
 const award=s=>s.merit<30?(s.merit?'ยกย่องชมเชย':''):s.heavy?'':s.merit>=90?'นักเรียนดีเด่น':s.merit>=50?'มอบเกียรติบัตร':'ประกาศเกียรติคุณ';
 const score=s=>Math.max(0,100-s.deducted);
 async function load(){
-  const a=await db.from('student_summary').select('*').order('grade').order('room').order('code');fail(a.error);students=a.data.filter(s=>s.status==='active');grads=a.data.filter(s=>s.status!=='active');render();if(!$('dash').hidden&&behaviors.length)await dashboard();
+  const a={data:[]};
+  for(let from=0;;from+=1000){const r=await db.from('student_summary').select('*').order('id').range(from,from+999);fail(r.error);a.data.push(...r.data);if(r.data.length<1000)break}students=a.data.filter(s=>s.status==='active');grads=a.data.filter(s=>s.status!=='active');render();if(!$('dash').hidden&&behaviors.length)await dashboard();
 }
 let tab;
 const bare=s=>s.name.replace(/^(เด็กชาย|เด็กหญิง|นางสาว|นาย|ด\.ช\.|ด\.ญ\.)\s*/,'');
