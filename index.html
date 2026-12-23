@@ -1,0 +1,74 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คะแนนความประพฤติ อนุบาลชุมแสง</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#13343b;--line:#d5e0df;--bg:#f3f7f6;--gold:#e8a317;--bad:#b3261e;--ok:#1c7a4c}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Sarabun,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:12px 16px;border-bottom:5px solid var(--gold);display:flex;gap:8px;align-items:center;flex-wrap:wrap}header b{margin-right:auto;font-size:1.15rem}
+main{max-width:960px;margin:auto;padding:16px}
+input,select,button,textarea{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:6px;max-width:100%;background:#fff;color:var(--ink)}
+button{cursor:pointer}.go{background:var(--ink);color:#fff}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.bar input{flex:1;min-width:180px}
+.row{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border-width:0 0 1px;border-radius:0;align-items:center}
+.score{font-size:1.5rem;font-weight:700;color:var(--ok);text-align:right}.low{color:var(--bad)}small{display:block;opacity:.75}
+.flag{color:var(--bad);font-weight:700}
+dialog{width:min(640px,96vw);border:0;border-radius:10px;padding:18px}dialog select,dialog textarea,dialog input{width:100%;margin-bottom:8px}
+#login{max-width:360px;margin:40px auto;display:grid;gap:10px}[hidden]{display:none!important}
+@media print{header,main,.noprint{display:none!important}dialog{position:static;width:100%;max-height:none}}
+</style></head><body>
+<header><b>คะแนนความประพฤติ โรงเรียนอนุบาลชุมแสง(วัดทับกฤชกลาง)</b><span id="who"></span><button id="pw" hidden>เปลี่ยนรหัสผ่าน</button><button id="out" hidden>ออกจากระบบ</button></header>
+<main>
+<form id="login"><input id="em" type="email" placeholder="อีเมล" required autocomplete="username"><input id="ps" type="password" placeholder="รหัสผ่าน" required autocomplete="current-password"><button class="go">เข้าสู่ระบบ</button></form>
+<section id="app" hidden><div class="bar"><input id="q" placeholder="ค้นหาชื่อหรือรหัสนักเรียน"><select id="cls"></select><select id="view"><option value="all">ทั้งหมด</option><option value="watch">ต้องติดตาม (ถูกตัด 50 ขึ้นไป)</option><option value="good">ความดีสะสม 30 ขึ้นไป</option></select><button id="csv">ดาวน์โหลด CSV</button></div><p id="count"></p><div id="list"></div></section>
+</main><dialog id="dlg"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ใส่ค่าจาก Supabase > Project Settings > API Keys (ใช้ publishable/anon key เท่านั้น)
+const URL_='https://amqzsdwiwditqebdiewy.supabase.co', KEY='sb_publishable_QS32xC3T422dGWWX8C454w_GLx1yRlO';
+const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let me,students=[],behaviors=[],shown=[];
+const fail=e=>{if(e){alert(e.message);throw e}};
+const status=s=>s.deducted>=100?'ตัดครบ 100: เสนอคณะกรรมการพิจารณา':s.deducted>=80?'ตัดครบ 80: เสนอ ผอ. พิจารณา':s.deducted>=60?'ทัณฑ์บนครั้งที่ 2':s.deducted>=50?'ทัณฑ์บนครั้งที่ 1':'';
+const award=s=>s.merit<30?(s.merit?'ยกย่องชมเชย':''):s.heavy?'':s.merit>=90?'นักเรียนดีเด่น':s.merit>=50?'มอบเกียรติบัตร':'ประกาศเกียรติคุณ';
+const score=s=>Math.max(0,100-s.deducted);
+async function load(){
+  const a=await db.from('student_summary').select('*').order('grade').order('room').order('code');fail(a.error);students=a.data;render();
+}
+function render(){
+  const q=$('q').value.trim(),c=$('cls').value,v=$('view').value;
+  shown=students.filter(s=>(!c||s.grade+'/'+s.room===c)&&(s.name+s.code).includes(q)&&(v==='all'||(v==='watch'?s.deducted>=50:s.merit>=30)));
+  $('count').textContent='นักเรียน '+shown.length+' คน';
+  $('list').innerHTML=shown.map(s=>`<button class="row" data-id="${s.id}"><span>${esc(s.name)}<small>${esc(s.code)} ชั้น ${esc(s.grade)}/${s.room}</small><small class="flag">${status(s)}</small></span><span class="score ${s.deducted>=50?'low':''}">${score(s)}<small>ความดี +${s.merit}</small></span></button>`).join('')||'<p>ไม่พบนักเรียนตามเงื่อนไขนี้</p>';
+}
+async function open_(id){
+  const s=students.find(x=>x.id==id),h=await db.from('records').select('*,staff(full_name)').eq('student_id',id).order('created_at',{ascending:false});fail(h.error);
+  const primary=s.grade.startsWith('ป.');
+  const groups=[...new Set(behaviors.map(b=>b.level))].map(l=>`<optgroup label="${l}">`+behaviors.filter(b=>b.level===l).map(b=>`<option value="${b.id}">${esc(b.title)} (${b.points>0?'+':''}${b.points})</option>`).join('')+'</optgroup>').join('');
+  $('dlg').innerHTML=`<h2>${esc(s.name)}</h2><p>ชั้น ${esc(s.grade)}/${s.room} รหัส ${esc(s.code)}<br>คะแนนคงเหลือ <b>${score(s)}</b> ความดี <b>+${s.merit}</b> ${award(s)}<br><span class="flag">${status(s)}</span>${score(s)<50?'<br>ขอใบรับรองความประพฤติไม่ได้':''}<br>ผู้ปกครอง ${esc(s.guardian)} <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>
+  ${primary?`<div class="noprint"><select id="b"><option value="">ว่ากล่าวตักเตือน (ไม่ตัดคะแนน)</option>${groups}</select><input id="hr" type="number" min="1" max="12" value="1" aria-label="จำนวนชั่วโมง (ใช้กับบำเพ็ญประโยชน์)" title="จำนวนชั่วโมง"><textarea id="note" placeholder="รายละเอียดเหตุการณ์ / ข้อเท็จจริง"></textarea><button class="go" id="save">บันทึก</button></div>`:'<p>ระบบคะแนนใช้กับชั้น ป.1-ป.6</p>'}
+  <h3>ประวัติ</h3>${h.data.map(r=>`<p>${new Date(r.created_at).toLocaleDateString('th-TH')} ${esc(r.title)} <b>${r.points>0?'+':''}${r.points}</b> (ปี ${r.year})<small>${esc(r.note)} ผู้บันทึก: ${esc(r.staff?.full_name)}</small>${me.role==='admin'?`<button class="noprint" data-del="${r.id}">ลบ</button>`:''}</p>`).join('')||'<p>ยังไม่มีบันทึก</p>'}
+  <div class="noprint bar"><button onclick="print()">พิมพ์แจ้งผู้ปกครอง</button><button onclick="dlg.close()">ปิด</button></div>`;
+  if(!$('dlg').open)$('dlg').showModal();
+  if(primary)$('save').onclick=async e=>{e.target.disabled=true;
+    const r=await db.from('records').insert({student_id:s.id,behavior_id:$('b').value||null,hours:+$('hr').value||1,note:$('note').value});
+    if(r.error){e.target.disabled=false;fail(r.error)}await load();open_(id)};
+  $('dlg').querySelectorAll('[data-del]').forEach(x=>x.onclick=async()=>{if(confirm('ลบรายการนี้?')){fail((await db.from('records').delete().eq('id',x.dataset.del)).error);await load();open_(id)}});
+}
+async function start(){
+  const {data:{session}}=await db.auth.getSession();if(!session)return;
+  const m=await db.from('staff').select('*').eq('id',session.user.id).single();
+  if(m.error){alert('บัญชีนี้ยังไม่ได้รับสิทธิ์');await db.auth.signOut();return}
+  me=m.data;$('who').textContent=me.full_name;$('login').hidden=true;$('app').hidden=$('out').hidden=$('pw').hidden=false;
+  const b=await db.from('behaviors').select('*').order('id');fail(b.error);behaviors=b.data;await load();
+  $('cls').innerHTML='<option value="">ทุกห้อง</option>'+[...new Set(students.map(s=>s.grade+'/'+s.room))].map(c=>`<option>${esc(c)}</option>`).join('');
+}
+$('login').onsubmit=async e=>{e.preventDefault();const r=await db.auth.signInWithPassword({email:$('em').value,password:$('ps').value});r.error?alert('เข้าสู่ระบบไม่สำเร็จ: ตรวจอีเมลและรหัสผ่าน'):start()};
+$('out').onclick=async()=>{await db.auth.signOut();location.reload()};
+$('pw').onclick=async()=>{const p=prompt('รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)');if(p){if(p.length<8)return alert('สั้นเกินไป');fail((await db.auth.updateUser({password:p})).error);alert('เปลี่ยนรหัสผ่านแล้ว')}};
+$('q').oninput=$('cls').onchange=$('view').onchange=render;
+$('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open_(b.dataset.id)};
+$('csv').onclick=()=>{const rows=[['รหัส','ชื่อ','ชั้น','ห้อง','คะแนนคงเหลือ','ความดี','สถานะ'],...shown.map(s=>[s.code,s.name,s.grade,s.room,score(s),s.merit,status(s)])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n')]));a.download='behavior.csv';a.click()};
+start();
+</script></body></html>
