@@ -15,11 +15,14 @@ button{cursor:pointer}.go{background:var(--ink);color:#fff}
 dialog{width:min(640px,96vw);border:0;border-radius:10px;padding:18px}dialog select,dialog textarea,dialog input{width:100%;margin-bottom:8px}
 #login{max-width:360px;margin:40px auto;display:grid;gap:10px}[hidden]{display:none!important}
 @media print{header,main,.noprint{display:none!important}dialog{position:static;width:100%;max-height:none}}
+#tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:3px solid var(--ink);padding-top:2px}
+#tabs button{white-space:nowrap;border-radius:8px 8px 0 0;border-bottom:0}#tabs button[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:inset 0 4px var(--gold)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}.cols h3{margin:8px 0;border-bottom:3px solid var(--gold)}
 </style></head><body>
 <header><b>คะแนนความประพฤติ โรงเรียนอนุบาลชุมแสง(วัดทับกฤชกลาง)</b><span id="who"></span><button id="pw" hidden>เปลี่ยนรหัสผ่าน</button><button id="out" hidden>ออกจากระบบ</button></header>
 <main>
 <form id="login"><input id="em" type="email" placeholder="อีเมล" required autocomplete="username"><input id="ps" type="password" placeholder="รหัสผ่าน" required autocomplete="current-password"><button class="go">เข้าสู่ระบบ</button></form>
-<section id="app" hidden><div class="bar"><input id="q" placeholder="ค้นหาชื่อหรือรหัสนักเรียน"><select id="cls"></select><select id="view"><option value="all">ทั้งหมด</option><option value="watch">ต้องติดตาม (ถูกตัด 50 ขึ้นไป)</option><option value="good">ความดีสะสม 30 ขึ้นไป</option></select><button id="csv">ดาวน์โหลด CSV</button></div><p id="count"></p><div id="list"></div></section>
+<section id="app" hidden><div class="bar"><input id="q" placeholder="ค้นหาชื่อหรือรหัสนักเรียน"><select id="view"><option value="all">ทั้งหมด</option><option value="watch">ต้องติดตาม (ถูกตัด 50 ขึ้นไป)</option><option value="good">ความดีสะสม 30 ขึ้นไป</option></select><button id="csv">ดาวน์โหลด CSV</button></div><nav id="tabs" aria-label="ชั้น/ห้อง"></nav><p id="count"></p><div id="list"></div></section>
 </main><dialog id="dlg"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -35,11 +38,21 @@ const score=s=>Math.max(0,100-s.deducted);
 async function load(){
   const a=await db.from('student_summary').select('*').order('grade').order('room').order('code');fail(a.error);students=a.data;render();
 }
+let tab;
+const bare=s=>s.name.replace(/^(เด็กชาย|เด็กหญิง|นางสาว|นาย|ด\.ช\.|ด\.ญ\.)\s*/,'');
+const sex=s=>/^(เด็กชาย|นาย|ด\.ช\.)/.test(s.name)?'ชาย':'หญิง';
+const room=s=>s.grade+'/'+s.room;
+const byClass=(x,y)=>(x[0]==='อ'?0:1)-(y[0]==='อ'?0:1)||x.localeCompare(y,'th',{numeric:true});
 function render(){
-  const q=$('q').value.trim(),c=$('cls').value,v=$('view').value;
-  shown=students.filter(s=>(!c||s.grade+'/'+s.room===c)&&(s.name+s.code).includes(q)&&(v==='all'||(v==='watch'?s.deducted>=50:s.merit>=30)));
-  $('count').textContent='นักเรียน '+shown.length+' คน';
-  $('list').innerHTML=shown.map(s=>`<button class="row" data-id="${s.id}"><span>${esc(s.name)}<small>${esc(s.code)} ชั้น ${esc(s.grade)}/${s.room}</small><small class="flag">${status(s)}</small></span><span class="score ${s.deducted>=50?'low':''}">${score(s)}<small>ความดี +${s.merit}</small></span></button>`).join('')||'<p>ไม่พบนักเรียนตามเงื่อนไขนี้</p>';
+  const q=$('q').value.trim(),v=$('view').value,rooms=[...new Set(students.map(room))].sort(byClass);
+  if(tab===undefined)tab=rooms[0]||'';
+  $('tabs').innerHTML=['',...rooms].map(r=>`<button data-tab="${esc(r)}" aria-pressed="${!q&&r===tab}">${esc(r)||'ทุกห้อง'}</button>`).join('');
+  // เมื่อค้นหา จะค้นทุกห้อง
+  shown=students.filter(s=>(q?(s.name+s.code).includes(q):!tab||room(s)===tab)&&(v==='all'||(v==='watch'?s.deducted>=50:s.merit>=30)))
+    .sort((x,y)=>byClass(room(x),room(y))||sex(x).localeCompare(sex(y),'th')||bare(x).localeCompare(bare(y),'th'));
+  $('count').textContent=`นักเรียน ${shown.length} คน (ชาย ${shown.filter(s=>sex(s)==='ชาย').length} หญิง ${shown.filter(s=>sex(s)==='หญิง').length})`;
+  const row=(s,i)=>`<button class="row" data-id="${s.id}"><span>${i+1}. ${esc(s.name)}<small>${esc(s.code)}</small><small class="flag">${status(s)}</small></span><span class="score ${s.deducted>=50?'low':''}">${score(s)}<small>ความดี +${s.merit}</small></span></button>`;
+  $('list').innerHTML=[...new Set(shown.map(room))].map(r=>`<h2>ชั้น ${esc(r)}</h2><div class="cols">`+['ชาย','หญิง'].map(g=>{const l=shown.filter(s=>room(s)===r&&sex(s)===g);return `<section><h3>${g} ${l.length} คน</h3>${l.map(row).join('')}</section>`}).join('')+'</div>').join('')||'<p>ไม่พบนักเรียนตามเงื่อนไขนี้</p>';
 }
 async function open_(id){
   const s=students.find(x=>x.id==id),h=await db.from('records').select('*,staff(full_name)').eq('student_id',id).order('created_at',{ascending:false});fail(h.error);
@@ -61,14 +74,14 @@ async function start(){
   if(m.error){alert('บัญชีนี้ยังไม่ได้รับสิทธิ์');await db.auth.signOut();return}
   me=m.data;$('who').textContent=me.full_name;$('login').hidden=true;$('app').hidden=$('out').hidden=$('pw').hidden=false;
   const b=await db.from('behaviors').select('*').order('id');fail(b.error);behaviors=b.data;await load();
-  $('cls').innerHTML='<option value="">ทุกห้อง</option>'+[...new Set(students.map(s=>s.grade+'/'+s.room))].map(c=>`<option>${esc(c)}</option>`).join('');
 }
 $('login').onsubmit=async e=>{e.preventDefault();const r=await db.auth.signInWithPassword({email:$('em').value,password:$('ps').value});r.error?alert('เข้าสู่ระบบไม่สำเร็จ: ตรวจอีเมลและรหัสผ่าน'):start()};
 $('out').onclick=async()=>{await db.auth.signOut();location.reload()};
 $('pw').onclick=async()=>{const p=prompt('รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)');if(p){if(p.length<8)return alert('สั้นเกินไป');fail((await db.auth.updateUser({password:p})).error);alert('เปลี่ยนรหัสผ่านแล้ว')}};
-$('q').oninput=$('cls').onchange=$('view').onchange=render;
+$('q').oninput=$('view').onchange=render;
+$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;$('q').value='';render()}};
 $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open_(b.dataset.id)};
-$('csv').onclick=()=>{const rows=[['รหัส','ชื่อ','ชั้น','ห้อง','คะแนนคงเหลือ','ความดี','สถานะ'],...shown.map(s=>[s.code,s.name,s.grade,s.room,score(s),s.merit,status(s)])];
+$('csv').onclick=()=>{const rows=[['รหัส','ชื่อ','เพศ','ชั้น','ห้อง','คะแนนคงเหลือ','ความดี','สถานะ'],...shown.map(s=>[s.code,s.name,sex(s),s.grade,s.room,score(s),s.merit,status(s)])];
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n')]));a.download='behavior.csv';a.click()};
 start();
 </script></body></html>
