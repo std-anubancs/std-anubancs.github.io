@@ -1,6 +1,6 @@
 // ระบบส่งเสริมการอ่านการเขียน
 const LEVELS=['คำพื้นฐานง่าย','คำซับซ้อนขึ้น','คำสังเกตรูปคำ','คำยากประจำชั้น','คำยาว คำประสม','ประโยค สำนวน'];
-const TIPS=['อ่านแจกลูกสะกดคำ จับคู่บัตรคำกับภาพ','อ่านสลับครูกับนักเรียน เขียนตามคำบอก 5 คำ','จัดกลุ่มคำตามเสียงและตัวสะกด หาคำคล้องจอง','อ่านแล้วบอกความหมาย คัดลายมือ เขียนสะกดคำ','แยกพยางค์หรือแยกคำ แล้วอ่านรวม แต่งวลีสั้น','อ่านให้คล่อง เล่าความหมาย แต่งประโยคของตนเอง'];
+const TIPS=['เริ่มด้วย จับคู่คำกับภาพ แล้วต่อด้วย ฟังแล้วเลือกคำ','ฟังแล้วเลือกคำ จากนั้นเขียนตามคำบอก','ต่อตัวอักษรเป็นคำ สังเกตสระและตัวสะกด','เขียนตามคำบอก แล้ววัดผลด้วยแบบทดสอบคำกับภาพ','จับคู่คำกับภาพ และต่อตัวอักษรคำที่ยาวขึ้น','เรียงคำเป็นประโยค แล้วอ่านออกเสียงให้ครูฟัง'];
 // คำจากบัญชีคำพื้นฐานรายชั้น [ชื่อขั้น, คำคั่นด้วย |] ขั้น 6 ของ ป.1-ป.3 เป็นประโยคที่แต่งจากคำง่าย
 const SETS={
 1:[['ไม่มีตัวสะกด','กา|ตา|ปู|งู|ดู|มือ|หู|ดี|ปี|นา'],['สระหลากหลาย','เสือ|เรือ|วัว|โต๊ะ|ใบ|ไฟ|หมี|เสา|แพะ|เตะ'],['ตัวสะกด กง กน กม','กิน|จาน|นม|ฝน|ขน|ลง|คาง|ดิน|ลิง|ส้ม'],['ตัวสะกด กก กด กบ เกย เกอว','กบ|นก|เป็ด|เด็ก|จอบ|กัด|ตัด|ยาย|สวย|แมว'],['มีวรรณยุกต์','ไก่|แม่|พ่อ|พี่|น้อง|บ้าน|ม้า|เสื้อ|ข้าว|หม้อ'],['คำหลายพยางค์และประโยค','กระจก|กระเป๋า|กระต่าย|ดินสอ|บันได|ประตู|มะม่วง|สะพาน|แม่ดูนา|พ่อมีเรือ']],
@@ -54,16 +54,16 @@ async function openKid(id){
   if(paths.length){const r=await db.storage.from('reading').createSignedUrls(paths,3600);fail(r.error);r.data.forEach(x=>url[x.path]=x.signedUrl)}
   const nums=v=>[...Array(11).keys()].map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('');
   $('dlg').innerHTML=`<h2>${esc(s.name)}</h2><p>ชั้น ${esc(room(s))} ${k.special?'<br>หมายเหตุการเรียนรู้: '+esc(k.special):''}</p>${tag(advice(h,own(s)))}${chart(h)}
-  <div class="noprint"><h3>บันทึกการฝึก</h3><label>วันที่<input type="date" id="ld" value="${today()}" max="${today()}"></label><label>ชุดคำ (เลือกชั้นต่ำกว่าได้ตามความสามารถ)<select id="wg">${[1,2,3,4,5,6].map(g=>`<option value="${g}" ${g===wg?'selected':''}>บัญชีคำ ป.${g}</option>`).join('')}</select></label><label>ขั้นความสามารถ<select id="lv"></select></label><p id="tip"></p><div id="words"></div>
+  <div class="noprint"><h3>บันทึกการฝึก</h3><label>วันที่<input type="date" id="ld" value="${today()}" max="${today()}"></label><label>ชุดคำ (เลือกชั้นต่ำกว่าได้ตามความสามารถ)<select id="wg">${[1,2,3,4,5,6].map(g=>`<option value="${g}" ${g===wg?'selected':''}>บัญชีคำ ป.${g}</option>`).join('')}</select></label><label>ขั้นความสามารถ<select id="lv"></select></label><p id="tip"></p><div id="words"></div><div id="playmenu"></div>
   <label>คะแนนอ่าน (0-10)<select id="rs">${nums(last?.read_score??0)}</select></label><label>คะแนนเขียน (0-10)<select id="ws">${nums(last?.write_score??0)}</select></label><textarea id="ln" placeholder="วันนี้ฝึกอะไร คำที่ยังอ่านหรือเขียนผิด"></textarea><label>ภาพถ่ายการฝึกอ่าน/เขียน<input type="file" id="ph" accept="image/*"></label><button class="go" id="ls">บันทึกการฝึก</button></div>
-  <h3>ประวัติการฝึก ${h.length} ครั้ง</h3>${[...h].reverse().map(l=>`<p>${thDate(l.log_date)} ${l.word_grade?'ชุด ป.'+l.word_grade:''} ขั้น ${l.level} อ่าน <b>${l.read_score}</b> เขียน <b>${l.write_score}</b><small>${esc(l.note)}</small>${url[l.photo_path]?`<a href="${esc(url[l.photo_path])}" target="_blank" rel="noopener"><img src="${esc(url[l.photo_path])}" alt="ภาพการฝึก" loading="lazy" style="max-width:160px;border-radius:6px"></a>`:''}${me.role==='admin'||l.recorded_by===me.id?`<br><button class="noprint" data-dl="${l.id}">ลบ</button>`:''}</p>`).join('')}
+  <h3>คะแนนแบบทดสอบ</h3><div id="tests" data-kid="${id}"></div><h3>ประวัติการฝึก ${h.length} ครั้ง</h3>${[...h].reverse().map(l=>`<p>${thDate(l.log_date)} ${l.word_grade?'ชุด ป.'+l.word_grade:''} ขั้น ${l.level} อ่าน <b>${l.read_score}</b> เขียน <b>${l.write_score}</b><small>${esc(l.note)}</small>${url[l.photo_path]?`<a href="${esc(url[l.photo_path])}" target="_blank" rel="noopener"><img src="${esc(url[l.photo_path])}" alt="ภาพการฝึก" loading="lazy" style="max-width:160px;border-radius:6px"></a>`:''}${me.role==='admin'||l.recorded_by===me.id?`<br><button class="noprint" data-dl="${l.id}">ลบ</button>`:''}</p>`).join('')}
   <div class="noprint bar"><button onclick="print()">พิมพ์รายงานผู้ปกครอง</button><button id="leave">นำออกจากโครงการ</button><button onclick="dlg.close()">ปิด</button></div>`;
   if(!$('dlg').open)$('dlg').showModal();
   const guide=()=>{const i=+$('lv').value-1,set=SETS[$('wg').value];$('tip').innerHTML='<b>กิจกรรมแนะนำ:</b> '+TIPS[i];
     $('words').innerHTML='<p>แตะคำเพื่อฟังเสียง</p><div class="bar">'+set[i][1].split('|').map(w=>`<button type="button" style="font-size:1.4rem">${w}</button>`).join('')+'</div>';
     $('words').querySelectorAll('button').forEach(b=>b.onclick=()=>{const u=new SpeechSynthesisUtterance(b.textContent);u.lang='th-TH';u.rate=.7;speechSynthesis.cancel();speechSynthesis.speak(u)})};
   const steps=n=>{$('lv').innerHTML=SETS[$('wg').value].map((x,i)=>`<option value="${i+1}" ${i+1===n?'selected':''}>ขั้น ${i+1} ${x[0]}</option>`).join('');$('lv').value=n;guide()};
-  $('wg').onchange=()=>steps(1);$('lv').onchange=guide;steps(lv);
+  $('wg').onchange=()=>{steps(1);playMenu(id)};$('lv').onchange=()=>{guide();playMenu(id)};steps(lv);playMenu(id);testHistory(id);
   $('ls').onclick=async e=>{const btn=e.target;btn.disabled=true;
     try{let path=null;const f=$('ph').files[0];
       if(f){path=`${id}/${crypto.randomUUID()}.jpg`;const up=await db.storage.from('reading').upload(path,await shrink(f),{contentType:'image/jpeg'});if(up.error)throw up.error}
