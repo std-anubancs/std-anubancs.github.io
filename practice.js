@@ -85,12 +85,27 @@ function gameOrder(g,n=0,score=0,list=shuffle(SETS[g][5][1].split('|')).filter(t
     if(used.join('')===goal){$('out').textContent=list[n]+' ✅';say(list[n]);setTimeout(()=>gameOrder(g,n+1,score+(tried?0:1),list),1300)}else{tried=true;$('out').textContent+=' ❌';setTimeout(reset,1200)}});
 }
 async function testHistory(kid){
-  const r=await db.from('reading_tests').select('*').eq('student_id',kid).order('created_at',{ascending:false}).limit(8),box=$('tests');if(!box||box.dataset.kid!=kid)return;
-  box.innerHTML=r.error?'<p>โหลดคะแนนทดสอบไม่ได้</p>':r.data.map(t=>`<p>${new Date(t.created_at).toLocaleDateString('th-TH')} ชุด ป.${t.word_grade} <b>${t.correct}/${t.total}</b><small>${t.wrong?.length?'ควรทบทวน: '+esc(t.wrong.join(', ')):'ถูกทุกข้อ'}</small></p>`).join('')||'<p>ยังไม่เคยทดสอบ</p>';
+  const boxes=()=>document.querySelectorAll(`[data-tests="${kid}"]`);if(!boxes().length)return;
+  const r=await db.from('reading_tests').select('*').eq('student_id',kid).order('created_at',{ascending:false}).limit(8);
+  boxes().forEach(box=>box.innerHTML=r.error?'<p>โหลดคะแนนทดสอบไม่ได้</p>':r.data.map(t=>`<p>${new Date(t.created_at).toLocaleDateString('th-TH')} ชุด ป.${t.word_grade} <b>${t.correct}/${t.total}</b><small>${t.wrong?.length?'ควรทบทวน: '+esc(t.wrong.join(', ')):'ถูกทุกข้อ'}</small></p>`).join('')||'<p>ยังไม่เคยทดสอบ</p>');
 }
-function playMenu(kid){
-  const g=+$('wg').value,level=+$('lv').value;
-  $('playmenu').innerHTML=`<h3>🎮 แบบฝึกและแบบทดสอบ (บัญชีคำ ป.${g})</h3><div class="games">${GAMES.map(x=>`<button type="button" data-game="${x[0]}"><b>${x[1]}</b>${x[2]}</button>`).join('')}</div>`;
-  const run={match:()=>gameMatch(g),listen:()=>gameListen(g,Math.min(level,5)),spell:()=>gameSpell(g),write:()=>gameWrite(g,Math.min(level,5)),order:()=>gameOrder(g),test:()=>gameTest(g,kid)};
-  $('playmenu').querySelectorAll('[data-game]').forEach(b=>b.onclick=run[b.dataset.game]);
+function playMenu(kid,el=$('playmenu'),g=+$('wg').value,level=+$('lv').value){
+  el.innerHTML=`<h3>🎮 แบบฝึกและแบบทดสอบ (บัญชีคำ ป.${g})</h3><div class="games">${GAMES.map(x=>`<button type="button" data-game="${x[0]}"><b>${x[1]}</b>${x[2]}</button>`).join('')}</div>`;
+  const run={match:()=>gameMatch(g),listen:()=>gameListen(g,Math.min(level,5)),spell:()=>gameSpell(g),write:()=>gameWrite(g,Math.min(level,5)),order:()=>gameOrder(g),
+    test:()=>kid?gameTest(g,kid):alert('เลือกชื่อนักเรียนก่อน เพื่อบันทึกคะแนนทดสอบ')};
+  el.querySelectorAll('[data-game]').forEach(b=>b.onclick=run[b.dataset.game]);
+}
+// หน้าเมนูเกมฝึกอ่าน
+const gp={kid:0,g:1,level:1};
+async function gamesPage(){
+  const rs=await fetchAll('reading_students','student_id'),byId=Object.fromEntries(students.map(s=>[s.id,s]));
+  const list=rs.filter(k=>k.active&&byId[k.student_id]).map(k=>byId[k.student_id]).sort((a,b)=>byClass(room(a),room(b))||bare(a).localeCompare(bare(b),'th'));
+  if(!list.some(s=>s.id===gp.kid))gp.kid=0;
+  const nums=(n,sel,text)=>[...Array(n).keys()].map(i=>`<option value="${i+1}" ${i+1===sel?'selected':''}>${text(i+1)}</option>`).join('');
+  const draw=()=>{$('gl').innerHTML=nums(6,gp.level,i=>'ขั้น '+i+' '+SETS[gp.g][i-1][0]);playMenu(gp.kid,$('gmenu'),gp.g,gp.level);
+    $('ghist').innerHTML=gp.kid?`<h3>คะแนนแบบทดสอบล่าสุด</h3><div data-tests="${gp.kid}"></div>`:'';if(gp.kid)testHistory(gp.kid)};
+  $('games').innerHTML=`<h2>เกมฝึกอ่านฝึกเขียน</h2><section class="box" style="max-height:none"><div class="bar"><label>นักเรียน <select id="gk"><option value="0">ฝึกอย่างเดียว ไม่บันทึกคะแนน</option>${list.map(s=>`<option value="${s.id}" ${s.id===gp.kid?'selected':''}>${esc(room(s))} ${esc(s.name)}</option>`).join('')}</select></label><label>ชุดคำ <select id="gg">${nums(6,gp.g,i=>'บัญชีคำ ป.'+i)}</select></label><label>ขั้น <select id="gl"></select></label></div><div id="gmenu"></div><div id="ghist"></div></section>`;
+  $('gk').onchange=e=>{gp.kid=+e.target.value;const s=byId[gp.kid];if(s){gp.g=+s.grade.split('.')[1]||1;gp.level=1;$('gg').value=gp.g}draw()};
+  $('gg').onchange=e=>{gp.g=+e.target.value;gp.level=1;draw()};$('gl').onchange=e=>{gp.level=+e.target.value;draw()};
+  draw();
 }
