@@ -24,10 +24,10 @@ dialog{width:min(640px,96vw);border:0;border-radius:10px;padding:18px}dialog sel
 <header><b>คะแนนความประพฤติ โรงเรียนอนุบาลชุมแสง(วัดทับกฤชกลาง)</b><span id="who"></span><button id="pw" hidden>เปลี่ยนรหัสผ่าน</button><button id="out" hidden>ออกจากระบบ</button></header>
 <main>
 <form id="login"><input id="em" type="email" placeholder="อีเมล" required autocomplete="username"><input id="ps" type="password" placeholder="รหัสผ่าน" required autocomplete="current-password"><button class="go">เข้าสู่ระบบ</button></form>
-<div class="bar" id="menu" hidden><button data-page="read">ฝึกอ่าน ฝึกเขียน</button><button data-page="app" class="go">รายชื่อนักเรียน</button><button data-admin data-page="dash">Dashboard ผู้บริหาร</button><button data-admin data-page="promo">เลื่อนชั้น / จบการศึกษา</button><button data-admin data-page="imp">นำเข้านักเรียน</button></div><section id="promo" hidden></section><section id="imp" hidden></section><section id="read" hidden></section><section id="dash" hidden></section><section id="app" hidden><div class="bar"><input id="q" placeholder="ค้นหาชื่อหรือรหัสนักเรียน"><select id="view"><option value="all">ทั้งหมด</option><option value="watch">ต้องติดตาม (ถูกตัด 50 ขึ้นไป)</option><option value="good">ความดีสะสม 30 ขึ้นไป</option></select><button id="csv">ดาวน์โหลด CSV</button></div><nav id="tabs" aria-label="ชั้น/ห้อง"></nav><p id="count"></p><div id="list"></div></section>
+<div class="bar" id="menu" hidden><button data-page="read">ฝึกอ่าน ฝึกเขียน</button><button data-page="games">🎮 เกมฝึกอ่าน</button><button data-page="app" class="go">รายชื่อนักเรียน</button><button data-admin data-page="dash">Dashboard ผู้บริหาร</button><button data-admin data-page="promo">เลื่อนชั้น / จบการศึกษา</button><button data-admin data-page="imp">นำเข้านักเรียน</button></div><section id="promo" hidden></section><section id="imp" hidden></section><section id="read" hidden></section><section id="games" hidden></section><section id="dash" hidden></section><section id="app" hidden><div class="bar"><input id="q" placeholder="ค้นหาชื่อหรือรหัสนักเรียน"><select id="view"><option value="all">ทั้งหมด</option><option value="watch">ต้องติดตาม (ถูกตัด 50 ขึ้นไป)</option><option value="good">ความดีสะสม 30 ขึ้นไป</option></select><button id="csv">ดาวน์โหลด CSV</button></div><nav id="tabs" aria-label="ชั้น/ห้อง"></nav><p id="count"></p><div id="list"></div></section>
 </main><dialog id="dlg"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="reading.js?v=4"></script><script src="practice.js?v=1"></script>
+<script src="reading.js?v=5"></script><script src="practice.js?v=2"></script>
 <script>
 // ใส่ค่าจาก Supabase > Project Settings > API Keys (ใช้ publishable/anon key เท่านั้น)
 const URL_='https://amqzsdwiwditqebdiewy.supabase.co', KEY='sb_publishable_QS32xC3T422dGWWX8C454w_GLx1yRlO';
@@ -162,7 +162,7 @@ $('out').onclick=async()=>{await db.auth.signOut();location.reload()};
 $('pw').onclick=async()=>{const p=prompt('รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)');if(p){if(p.length<8)return alert('สั้นเกินไป');fail((await db.auth.updateUser({password:p})).error);alert('เปลี่ยนรหัสผ่านแล้ว')}};
 $('q').oninput=$('view').onchange=render;
 $('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;$('q').value='';render()}};
-async function show(p){$('app').hidden=p!=='app';$('promo').hidden=p!=='promo';$('imp').hidden=p!=='imp';$('read').hidden=p!=='read';if(p==='read')await readingPage();if(p==='imp')importPage();if(p==='promo')await promoPage();$('dash').hidden=p!=='dash';
+async function show(p){$('app').hidden=p!=='app';$('promo').hidden=p!=='promo';$('imp').hidden=p!=='imp';$('read').hidden=p!=='read';$('games').hidden=p!=='games';if(p==='games')await gamesPage();if(p==='read')await readingPage();if(p==='imp')importPage();if(p==='promo')await promoPage();$('dash').hidden=p!=='dash';
   document.querySelectorAll('[data-page]').forEach(x=>x.className=x.dataset.page===p?'go':'');if(p==='dash')await dashboard()}
 $('menu').onclick=e=>{const b=e.target.closest('[data-page]');if(b)show(b.dataset.page)};
 $('promo').onclick=$('dash').onclick=$('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open_(b.dataset.id)};
