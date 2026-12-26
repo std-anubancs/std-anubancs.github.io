@@ -17,15 +17,26 @@ async function readingPage(){
   kids=await fetchAll('reading_students','student_id');logs=await fetchAll('reading_logs','id');
   logs.sort((a,b)=>a.log_date.localeCompare(b.log_date)||a.id-b.id);renderReading();
 }
+// เกณฑ์ดู 3 ครั้งล่าสุด ต้องเป็นชุดคำและขั้นเดียวกัน ระบบแจ้งเท่านั้น ครูเป็นคนเลือกขั้น
+function advice(h,own){
+  const t=h.slice(-3),l=t.at(-1);if(t.length<3||t.some(x=>x.level!==l.level||x.word_grade!==l.word_grade))return '';
+  if(t.every(x=>x.read_score>=8&&x.write_score>=8)){const g=l.word_grade;
+    if(l.level<6)return 'พร้อมเลื่อนขั้น: ไปขั้น '+(l.level+1);
+    return g&&g<own?'พร้อมเลื่อนชุดคำ: ไปบัญชีคำ ป.'+(g+1)+' ขั้น 1':'ผ่านครบขั้น 6 ตามชั้นเรียน'}
+  if(t.every(x=>x.read_score<5||x.write_score<5))return 'ควรช่วยเพิ่ม: '+(l.level>1?'ทบทวนขั้น '+(l.level-1):l.word_grade>1?'ทบทวนบัญชีคำ ป.'+(l.word_grade-1):'ฝึกเสริมรายบุคคล');
+  return '';
+}
+const own=s=>+s.grade.split('.')[1];
+const tag=a=>a?`<small style="font-weight:700;opacity:1;color:${a.startsWith('ควร')?'var(--bad)':'var(--ok)'}">${a}</small>`:'';
 const logsOf=id=>logs.filter(l=>l.student_id===id);
 function renderReading(){
   const byId=Object.fromEntries(students.map(s=>[s.id,s]));
   const all=kids.filter(k=>k.active&&byId[k.student_id]).map(k=>({...k,s:byId[k.student_id],h:logsOf(k.student_id)}));
   const classes=[...new Set(all.map(k=>room(k.s)))].sort(byClass),done=k=>k.h.some(l=>l.log_date===today());
   const list=all.filter(k=>(!rq.cls||room(k.s)===rq.cls)&&(!rq.pending||!done(k))).sort((a,b)=>byClass(room(a.s),room(b.s))||bare(a.s).localeCompare(bare(b.s),'th'));
-  $('read').innerHTML=`<h2>ส่งเสริมการอ่านการเขียน</h2><div class="stats"><div class="stat"><b>${all.length}</b>นักเรียนในโครงการ</div><div class="stat"><b>${all.filter(done).length}</b>ฝึกแล้ววันนี้</div>${LEVELS.map((n,i)=>`<div class="stat"><b>${all.filter(k=>k.h.at(-1)?.level===i+1).length}</b><small>ขั้น ${i+1} ${n}</small></div>`).join('')}<div class="stat"><b>${all.filter(k=>!k.h.length).length}</b><small>ยังไม่ประเมิน</small></div></div>
+  $('read').innerHTML=`<h2>ส่งเสริมการอ่านการเขียน</h2><div class="stats"><div class="stat"><b>${all.length}</b>นักเรียนในโครงการ</div><div class="stat"><b>${all.filter(done).length}</b>ฝึกแล้ววันนี้</div><div class="stat"><b>${all.filter(k=>/^(พร้อม|ผ่าน)/.test(advice(k.h,own(k.s)))).length}</b>ผ่านเกณฑ์</div><div class="stat"><b>${all.filter(k=>advice(k.h,own(k.s)).startsWith('ควร')).length}</b>ควรช่วยเพิ่ม</div>${LEVELS.map((n,i)=>`<div class="stat"><b>${all.filter(k=>k.h.at(-1)?.level===i+1).length}</b><small>ขั้น ${i+1} ${n}</small></div>`).join('')}<div class="stat"><b>${all.filter(k=>!k.h.length).length}</b><small>ยังไม่ประเมิน</small></div></div>
   <div class="bar"><select id="rc"><option value="">ทุกห้อง</option>${classes.map(c=>`<option ${c===rq.cls?'selected':''}>${esc(c)}</option>`).join('')}</select><label><input type="checkbox" id="rp" ${rq.pending?'checked':''}> ยังไม่ได้ฝึกวันนี้</label><select id="add"><option value="">+ เพิ่มนักเรียนเข้าโครงการ</option>${students.filter(s=>!all.some(k=>k.student_id===s.id)).sort((a,b)=>byClass(room(a),room(b))).map(s=>`<option value="${s.id}">${esc(room(s))} ${esc(s.name)}</option>`).join('')}</select></div>
-  ${list.map(k=>{const l=k.h.at(-1);return `<button class="row" data-kid="${k.student_id}"><span>${esc(k.s.name)}<small>ชั้น ${esc(room(k.s))} ${l?(l.word_grade?'ชุด ป.'+l.word_grade+' ':'')+'ขั้น '+l.level+' '+LEVELS[l.level-1]:'ยังไม่ประเมิน'}</small></span><span style="text-align:right">${done(k)?'ฝึกแล้ว':'รอฝึก'}<small>${l?`อ่าน ${l.read_score} เขียน ${l.write_score}`:''}</small></span></button>`}).join('')||'<p>ไม่มีรายชื่อตามเงื่อนไขนี้</p>'}`;
+  ${list.map(k=>{const l=k.h.at(-1);return `<button class="row" data-kid="${k.student_id}"><span>${esc(k.s.name)}<small>ชั้น ${esc(room(k.s))} ${l?(l.word_grade?'ชุด ป.'+l.word_grade+' ':'')+'ขั้น '+l.level+' '+LEVELS[l.level-1]:'ยังไม่ประเมิน'}</small>${tag(advice(k.h,own(k.s)))}</span><span style="text-align:right">${done(k)?'ฝึกแล้ว':'รอฝึก'}<small>${l?`อ่าน ${l.read_score} เขียน ${l.write_score}`:''}</small></span></button>`}).join('')||'<p>ไม่มีรายชื่อตามเงื่อนไขนี้</p>'}`;
   $('rc').onchange=e=>{rq.cls=e.target.value;renderReading()};$('rp').onchange=e=>{rq.pending=e.target.checked;renderReading()};
   $('add').onchange=async e=>{if(!e.target.value)return;fail((await db.from('reading_students').upsert({student_id:+e.target.value,active:true})).error);await readingPage()};
   $('read').querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>openKid(+b.dataset.kid));
@@ -42,7 +53,7 @@ async function openKid(id){
   const paths=h.map(l=>l.photo_path).filter(Boolean),url={};
   if(paths.length){const r=await db.storage.from('reading').createSignedUrls(paths,3600);fail(r.error);r.data.forEach(x=>url[x.path]=x.signedUrl)}
   const nums=v=>[...Array(11).keys()].map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('');
-  $('dlg').innerHTML=`<h2>${esc(s.name)}</h2><p>ชั้น ${esc(room(s))} ${k.special?'<br>หมายเหตุการเรียนรู้: '+esc(k.special):''}</p>${chart(h)}
+  $('dlg').innerHTML=`<h2>${esc(s.name)}</h2><p>ชั้น ${esc(room(s))} ${k.special?'<br>หมายเหตุการเรียนรู้: '+esc(k.special):''}</p>${tag(advice(h,own(s)))}${chart(h)}
   <div class="noprint"><h3>บันทึกการฝึก</h3><label>วันที่<input type="date" id="ld" value="${today()}" max="${today()}"></label><label>ชุดคำ (เลือกชั้นต่ำกว่าได้ตามความสามารถ)<select id="wg">${[1,2,3,4,5,6].map(g=>`<option value="${g}" ${g===wg?'selected':''}>บัญชีคำ ป.${g}</option>`).join('')}</select></label><label>ขั้นความสามารถ<select id="lv"></select></label><p id="tip"></p><div id="words"></div>
   <label>คะแนนอ่าน (0-10)<select id="rs">${nums(last?.read_score??0)}</select></label><label>คะแนนเขียน (0-10)<select id="ws">${nums(last?.write_score??0)}</select></label><textarea id="ln" placeholder="วันนี้ฝึกอะไร คำที่ยังอ่านหรือเขียนผิด"></textarea><label>ภาพถ่ายการฝึกอ่าน/เขียน<input type="file" id="ph" accept="image/*"></label><button class="go" id="ls">บันทึกการฝึก</button></div>
   <h3>ประวัติการฝึก ${h.length} ครั้ง</h3>${[...h].reverse().map(l=>`<p>${thDate(l.log_date)} ${l.word_grade?'ชุด ป.'+l.word_grade:''} ขั้น ${l.level} อ่าน <b>${l.read_score}</b> เขียน <b>${l.write_score}</b><small>${esc(l.note)}</small>${url[l.photo_path]?`<a href="${esc(url[l.photo_path])}" target="_blank" rel="noopener"><img src="${esc(url[l.photo_path])}" alt="ภาพการฝึก" loading="lazy" style="max-width:160px;border-radius:6px"></a>`:''}${me.role==='admin'||l.recorded_by===me.id?`<br><button class="noprint" data-dl="${l.id}">ลบ</button>`:''}</p>`).join('')}
